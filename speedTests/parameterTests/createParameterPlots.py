@@ -4,15 +4,24 @@
 #   Graph 2: zoom without threshold 0
 # P2 - bulkPush threshold (push 1,000,000 elements in groups)
 #   Graph 1: bulkPush per partition threshold for every group size, single pushes are the flat line
-#   Graph 2: zoom on the group sizes 16 to 40, where bulkPush gets faster than single pushes
-#   Graph 3: partition threshold 16 and 32 relative to 24
+#   Graph 2: partition threshold 16 and 32 relative to 24
 # P3 - bulkPush vs. bulkPushNoPartition vs. single pushes
 #   Graph 1: single pushes and bulkPush relative to bulkPushNoPartition
 
+import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 from pathlib import Path
+
+# one font for all pictures: a serif font like in the thesis, large enough to be read in print
+plt.rcParams.update({
+    "font.family": "serif",
+    "font.serif": ["Latin Modern Roman", "CMU Serif", "Times New Roman", "DejaVu Serif"],
+    "mathtext.fontset": "cm",
+    "font.size": 16, "axes.titlesize": 17, "axes.labelsize": 16,
+    "xtick.labelsize": 14, "ytick.labelsize": 14, "legend.fontsize": 13,
+})
 
 CSV_FILE = "parameterTestsResults.csv"
 
@@ -103,8 +112,10 @@ def plot(test, heaps, filename, title, xlabel, ylabel, relative_to=None, log_x=F
     if log_y:
         ax.set_yscale("log")
         ax.yaxis.set_major_formatter(plain_numbers)
-        ax.yaxis.set_minor_formatter(plain_numbers)
-        ax.tick_params(axis="y", which="minor", labelsize=8)
+        # minor labels only at 2, 3 and 5 (x 10^k), otherwise e.g. 9 and 10 overlap
+        ax.yaxis.set_minor_formatter(FuncFormatter(
+            lambda value, _: f"{value:g}" if round(value / 10 ** np.floor(np.log10(value))) in (2, 3, 5) else ""))
+        ax.tick_params(axis="y", which="minor", labelsize=11)
 
     # ---- look: light vertical grid lines, no frame at the top and on the right, legend under the plot
     ax.grid(True, axis="x", which="major", color="#e7e7e7", linewidth=0.8)
@@ -139,11 +150,7 @@ plot("PUSHinGroupsOf", P2_HEAPS, "P2_picture1",
      "Pushing 1,000,000 elements in groups",
      "Group size (elements per bulkPush)", "Total time (ms)", log_y=True)
 
-plot("PUSHinGroupsOf", P2_HEAPS, "P2_picture2",
-     "Pushing 1,000,000 elements in groups (group sizes 16 to 40)",
-     "Group size (elements per bulkPush)", "Total time (ms)", log_y=True, x_range=(16, 40))
-
-plot("PUSHinGroupsOf", [P2_HEAPS[0], P2_HEAPS[2]], "P2_picture3",
+plot("PUSHinGroupsOf", [P2_HEAPS[0], P2_HEAPS[2]], "P2_picture2",
      "bulkPush in groups: partition thresholds compared to 24",
      "Group size (elements per bulkPush)", "Time relative to threshold 24",
      relative_to=P2_HEAPS[1])

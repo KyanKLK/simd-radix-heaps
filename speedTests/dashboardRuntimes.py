@@ -44,7 +44,7 @@ THESIS PICTURES ("Thesis picture" in the first card, sets all options below)
         T2 – Picture 4         speedup map SIMD + bulkPush ÷ Akiba (heap size m × g_max)
         T3 – Picture 1 / 2     Dijkstra (full / trace), every heap relative to Akiba
         T3 – Picture 3 / 4     speedup map SIMD + bulkPush ÷ Akiba of the trace (nodes × edges per node / max weight)
-        P1 – Picture 1 / 2, P2 – Picture 1 – 3, P3 – Picture 1   parameter tests
+        P1 – Picture 1 / 2, P2 – Picture 1 / 2, P3 – Picture 1   parameter tests
 
 ANALYSIS (below the chart, computed automatically for the current view)
     - fastest heap for every x range + lead over the second fastest
@@ -217,9 +217,9 @@ ZEBRA = {"if": {"row_index": "odd"}, "backgroundColor": "#fafbfd"}   # striped t
 SEP = "||"  # separates file and heap in the "compare to" value
 
 
-# ---------------------------------------------------------------- thesis pictures (presets for the parameter tests)
+# ---------------------------------------------------------------- thesis pictures (presets for the time tests and the parameter tests)
 # test: which test, exclude: heaps that are not shown, compare: reference heap (None = absolute times),
-# axes: log axes, zoom: (first, last) x value that is shown
+# axes: log axes
 P1_REF, P2_REF, P3_REF = "PartitionThreshold24", "BulkPushPT24", "SimdRadixHeapWithBulkPushNoPartition"
 T1_HEAPS = ["BinaryHeap", "AkibaRadixHeap", "ScalarRadixHeap", "SimdRadixHeap"]
 PRESETS = {
@@ -252,13 +252,11 @@ PRESETS = {
                  x="nodes", fixed={"weight": 65535, "edges": 100}, map=("SimdRadixHeapWithBulkPush", "AkibaRadixHeap", "weight")),
     "p1-1": dict(label="P1 – Picture 1: all partition thresholds relative to 24",
                  test="p1", exclude=[], compare=P1_REF, axes=["log x", "log y"]),
-    "p1-2": dict(label="P1 – Picture 2: zoom without threshold 0",
+    "p1-2": dict(label="P1 – Picture 2: without the thresholds 0 and 100000",
                  test="p1", exclude=["PartitionThreshold0", "PartitionThreshold100000"], compare=P1_REF, axes=["log x"]),
     "p2-1": dict(label="P2 – Picture 1: bulkPush in groups and single pushes",
                  test="p2", exclude=[], compare=None, axes=["log y"]),
-    "p2-2": dict(label="P2 – Picture 2: zoom on group sizes 16 to 40",
-                 test="p2", exclude=[], compare=None, axes=["log y"], zoom=(16, 40)),
-    "p2-3": dict(label="P2 – Picture 3: partition thresholds 16 and 32 relative to 24",
+    "p2-2": dict(label="P2 – Picture 2: partition thresholds 16 and 32 relative to 24",
                  test="p2", exclude=["SinglePush", "BulkPushPT8"], compare=P2_REF, axes=[]),
     "p3-1": dict(label="P3 – Picture 1: single pushes and bulkPush relative to bulkPushNoPartition",
                  test="p3", exclude=[], compare=P3_REF, axes=["log x", "log y"]),
@@ -633,7 +631,8 @@ app.layout = html.Div(children=[
             html.Div(className="card", id="map-card", children=[
                 html.Div("Speedup map", className="card-title"),
                 html.Div("Time of heap A ÷ time of heap B for the x axis and one more parameter (all other parameters "
-                         "fixed as on the left, first chosen file). Blue = A faster, orange = A slower.", className="card-sub"),
+                         "fixed as on the left, first chosen file). Blue = A faster, orange = A slower, gray = not measured.",
+                         className="card-sub"),
                 html.Div(className="params", children=[
                     field("Heap A", dcc.Dropdown(id="map-a", clearable=False)),
                     field("Heap B (reference)", dcc.Dropdown(id="map-b", clearable=False)),
@@ -896,7 +895,7 @@ def analyze(agg, x, unit, names, ref_key, noise):
         note = "  ·  jumps near 4k / 131k / 2.9M elements = L1 / L2 / L3 of the server" if x in CACHE_X else ""
         out += section(f"Growth with {xs}  ({what}){note}", items)
 
-    # ---- 4. measurement noise: average vs. median of the 11 repetitions
+    # ---- 4. measurement noise: average vs. median of the 15 repetitions
     if noise is not None and not noise.empty:
         bad = noise[noise["diff"] > 0.05]
         worst = noise.loc[noise["diff"].idxmax()]
@@ -935,10 +934,6 @@ def update_graph(files, test, x, *rest):
 
     df = df.copy()
     df["X"] = df[x]
-    # a thesis picture can show only a part of the x axis (as long as its test is still chosen)
-    zoom = PRESETS.get(preset, {}).get("zoom")
-    if zoom and PRESETS[preset]["test"] == test:
-        df = df[df["X"].between(*zoom)]
     # measurement noise (average vs. median) of the shown heaps, before anything gets scaled
     shown = df[df["Heap"].isin(heaps)].dropna(subset=["Average (ms)", "Median (ms)"])
     noise = None
@@ -1081,6 +1076,8 @@ def update_graph(files, test, x, *rest):
 
 # ---------------------------------------------------------------- speedup map (heatmap)
 DEFAULT_MAP_A = ["SimdRadixHeap", "BulkPushPT24", "SimdRadixHeapWithBulkPush"]
+MAP_COLORS = ["#4a8fdb", "#a8cbf2", "#ffffff", "#fbc9a2", "#ee8a45"]   # A faster ... same ... A slower
+MAP_EMPTY = "#e6e6e6"                                                  # no measurement
 
 
 @app.callback(Output("map-a", "options"), Output("map-a", "value"),
@@ -1144,20 +1141,20 @@ def update_map(files, test, x, *rest):
     fig.add_trace(go.Heatmap(
         x=[num(v) for v in ratio.columns], y=[dim_value(y, v) for v in ratio.index], z=log_ratio,
         text=text, zmid=0, zmin=-limit, zmax=limit, xgap=2, ygap=2,
-        # diverging: blue = A faster, light gray = same, orange = A slower
-        colorscale=[[0, "#165297"], [0.25, "#7aaeec"], [0.5, "#f0f0f0"], [0.75, "#f8b98f"], [1, "#b8501b"]],
+        # diverging: blue = A faster, white = same, orange = A slower (the same colors as in createTimePlots.py)
+        colorscale=[[0, MAP_COLORS[0]], [0.25, MAP_COLORS[1]], [0.5, MAP_COLORS[2]], [0.75, MAP_COLORS[3]], [1, MAP_COLORS[4]]],
         colorbar=dict(title=dict(text="A ÷ B", side="right"), tickvals=[math.log2(t) for t in ticks],
                       ticktext=[f"{t:g}×" for t in ticks], outlinewidth=0, thickness=12),
         hovertemplate=f"{DIM_SHORT[x]} %{{x}}<br>{DIM_SHORT[y]} %{{y}}<br>A ÷ B = %{{text}}<extra></extra>",
     ))
-    # write the value into every cell: white on the dark cells, dark text on the light ones
+    # write the value into every cell (always dark text, the colors are light enough)
     # (position by row and column number: labels like "100" would be read as a position on the axis)
     for i in range(len(ratio.index)):
         for j in range(len(ratio.columns)):
             if text[i][j]:
-                dark = abs(log_ratio[i][j]) > 0.5 * limit
-                fig.add_annotation(x=j, y=i, text=text[i][j], showarrow=False,
-                                   font=dict(size=12, color="white" if dark else INK))
+                fig.add_annotation(x=j, y=i, text=text[i][j], showarrow=False, font=dict(size=12, color=INK))
+    # cells without a measurement stay gray, so they are not mistaken for a white cell (= same speed)
+    fig.update_layout(plot_bgcolor=MAP_EMPTY)
     fig.update_xaxes(title=DIM_LABELS[x], type="category", showgrid=False)
     fig.update_yaxes(title=DIM_LABELS[y], type="category", showgrid=False)
     fig.update_layout(title=dict(text=f"{display_name(a)}  ÷  {display_name(b)}", x=0, xanchor="left",
@@ -1177,4 +1174,4 @@ app.clientside_callback(
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=False)

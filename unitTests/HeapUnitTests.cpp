@@ -296,7 +296,7 @@ bool testDijkstra() {
 // ---- Test 6: Dijkstra and its trace on a random graph, SimdRadixHeap compared against the BinaryHeap
 // (2000 nodes with 100 edges each, so bulkPush really uses SIMD)
 
-// only the distances get compared: 
+// only the distances get compared (the parents can differ when two paths are equally short)
 std::vector<unsigned int> distancesOf(const std::vector<NodeResult>& results) {
     std::vector<unsigned int> distances;
     for (const NodeResult& result : results) distances.push_back(result.distance);

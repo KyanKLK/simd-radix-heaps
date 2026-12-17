@@ -21,6 +21,15 @@ from matplotlib.colors import LinearSegmentedColormap, LogNorm
 from matplotlib.ticker import FuncFormatter
 from pathlib import Path
 
+# one font for all pictures: a serif font like in the thesis, large enough to be read in print
+plt.rcParams.update({
+    "font.family": "serif",
+    "font.serif": ["Latin Modern Roman", "CMU Serif", "Times New Roman", "DejaVu Serif"],
+    "mathtext.fontset": "cm",
+    "font.size": 16, "axes.titlesize": 17, "axes.labelsize": 16,
+    "xtick.labelsize": 14, "ytick.labelsize": 14, "legend.fontsize": 13,
+})
+
 CSV_FILE = "timeTestsResults.csv"
 
 this_dir = Path(__file__).resolve().parent
@@ -104,8 +113,10 @@ def plot(test, heaps, filename, title, xlabel, ylabel, relative_to=None, log_x=F
     if log_y:
         ax.set_yscale("log")
         ax.yaxis.set_major_formatter(plain_numbers)
-        ax.yaxis.set_minor_formatter(plain_numbers)
-        ax.tick_params(axis="y", which="minor", labelsize=8)
+        # minor labels only at 2, 3 and 5 (x 10^k), otherwise e.g. 9 and 10 overlap
+        ax.yaxis.set_minor_formatter(FuncFormatter(
+            lambda value, _: f"{value:g}" if round(value / 10 ** np.floor(np.log10(value))) in (2, 3, 5) else ""))
+        ax.tick_params(axis="y", which="minor", labelsize=11)
 
     # look: light vertical grid lines, no frame at the top and on the right, legend under the plot
     ax.grid(True, axis="x", which="major", color="#e7e7e7", linewidth=0.8)
@@ -119,7 +130,8 @@ def plot(test, heaps, filename, title, xlabel, ylabel, relative_to=None, log_x=F
     print("saved", filename)
 
 
-SPEEDUP_COLORS = LinearSegmentedColormap.from_list("speedup", ["#165297", "#7aaeec", "#f0f0f0", "#f8b98f", "#b8501b"])
+# lighter colors than before, so that the black numbers stay readable everywhere when printed
+SPEEDUP_COLORS = LinearSegmentedColormap.from_list("speedup", ["#4a8fdb", "#a8cbf2", "#ffffff", "#fbc9a2", "#ee8a45"])
 
 
 def speedup_map(data, heap_a, heap_b, columns, rows, filename, title, xlabel, ylabel):
@@ -135,14 +147,19 @@ def speedup_map(data, heap_a, heap_b, columns, rows, filename, title, xlabel, yl
     # logarithmic color scale, symmetric around 1: 0.5 is as dark blue as 2 is dark orange
     limit = max(np.nanmax(np.abs(np.log2(grid.values.astype(float)))), 0.1)
     ticks = [t for t in [0.5, 0.71, 0.85, 1, 1.18, 1.41, 2] if abs(np.log2(t)) <= limit * 1.05]
-    fig, ax = plt.subplots(figsize=(9, 4.8))
-    # seaborn writes the value into every cell (white text on dark cells)
+    fig, ax = plt.subplots(figsize=(8, 5.5))   # same size as the line plots, so the text looks the same in the thesis
+    # seaborn writes the value into every cell (always black, the colors are light enough)
     sns.heatmap(grid, ax=ax, cmap=SPEEDUP_COLORS, norm=LogNorm(vmin=2 ** -limit, vmax=2 ** limit),
-                annot=True, fmt=".2f", annot_kws={"fontsize": 9},
+                annot=True, fmt=".2f", annot_kws={"fontsize": 13, "color": "black"},
+                linewidths=0.8, linecolor="#9a9a9a",   # thin gray borders, so the cells are separated on paper
                 cbar_kws={"label": "below 1 = SIMD + bulkPush is faster", "ticks": ticks, "format": "%g"})
     ax.collections[0].colorbar.minorticks_off()
+    # cells without a measurement: plain light gray, so they are not mistaken for a white cell (= 1)
+    ax.patch.set_facecolor("#e6e6e6")
     ax.set(title=title, xlabel=xlabel, ylabel=ylabel)
-    ax.tick_params(axis="both", rotation=0)
+    ax.tick_params(axis="y", rotation=0)
+    ax.tick_params(axis="x", rotation=30)
+    plt.setp(ax.get_xticklabels(), ha="right", rotation_mode="anchor")
 
     fig.tight_layout()
     fig.savefig(plots_dir / f"{filename}.png", dpi=300)
